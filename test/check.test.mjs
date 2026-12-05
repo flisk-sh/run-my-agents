@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { afterEach, test } from "node:test";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -185,6 +185,44 @@ test("a session's claims go away when it ends", () => {
   assert.equal(runHook(dir, edit("two", file, cwd)), "");
   const claims = JSON.parse(readFileSync(join(dir, "claims.json"), "utf8")).claims;
   assert.deepEqual(Object.values(claims).map((c) => c.session), ["two"]);
+});
+
+test(".run-my-agents.json configures mode, ignore globs, and ttlMinutes per repo", () => {
+  const { dir, cwd } = setup();
+  const file = join(cwd, "a.ts");
+  writeFileSync(join(cwd, ".run-my-agents.json"), JSON.stringify({ mode: "off" }));
+  runHook(dir, edit("one", file, cwd));
+  assert.equal(runHook(dir, edit("two", file, cwd)), "");
+  assert.equal(existsSync(join(dir, "claims.json")), false);
+
+  writeFileSync(join(cwd, ".run-my-agents.json"), JSON.stringify({ mode: "warn", ignore: ["*.snap"] }));
+  const snap = join(cwd, "a.snap");
+  runHook(dir, edit("one", snap, cwd));
+  assert.equal(runHook(dir, edit("two", snap, cwd)), "");
+
+  writeFileSync(join(cwd, ".run-my-agents.json"), JSON.stringify({ ttlMinutes: 25 }));
+  runHook(dir, edit("one", file, cwd));
+  const output = runHook(dir, edit("two", file, cwd));
+  assert.match(output, /drops in 25 min/);
+
+  // Env vars override .run-my-agents.json
+  assert.equal(runHook(dir, edit("three", file, cwd), { RUN_MY_AGENTS_MODE: "off" }), "");
+});
+
+test("short TTL in one repo does not expire another repo's live claims", () => {
+  const { dir, cwd: repoA } = setup();
+  const repoB = join(dirname(repoA), "project-b");
+  mkdirSync(repoB, { recursive: true });
+  writeFileSync(join(repoA, ".run-my-agents.json"), JSON.stringify({ ttlMinutes: 25 }));
+  writeFileSync(join(repoB, ".run-my-agents.json"), JSON.stringify({ ttlMinutes: 1 }));
+
+  const fileA = join(repoA, "a.ts");
+  const fileB = join(repoB, "b.ts");
+  runHook(dir, edit("one", fileA, repoA));
+  runHook(dir, edit("two", fileB, repoB));
+
+  const output = runHook(dir, edit("three", fileA, repoA));
+  assert.match(output, /drops in 25 min/);
 });
 
 test("warning includes the other session's latest message from transcript_path", () => {
