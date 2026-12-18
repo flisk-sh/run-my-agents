@@ -17,15 +17,20 @@ const DIR = process.env.RUN_MY_AGENTS_DIR || join(homedir(), ".run-my-agents");
 const FILE = join(DIR, "claims.json");
 
 /** Positive finite minutes, else the documented default of 10 (#3). */
-function ttlMsFromEnv(raw = process.env.RUN_MY_AGENTS_TTL_MINUTES) {
-  const minutes = raw === undefined || raw === "" ? 10 : Number(raw);
+function resolveTtlMs(repoConfig = {}, raw = process.env.RUN_MY_AGENTS_TTL_MINUTES) {
+  const candidate = raw !== undefined && raw !== "" ? raw : repoConfig.ttlMinutes;
+  const minutes = candidate === undefined || candidate === "" ? 10 : Number(candidate);
   if (!Number.isFinite(minutes) || minutes <= 0) return 10 * 60_000;
   return minutes * 60_000;
 }
 
-const TTL_MS = ttlMsFromEnv();
-/** warn (default) or off (#8). */
-const MODE = process.env.RUN_MY_AGENTS_MODE === "off" ? "off" : "warn";
+/** warn (default) or off (#8). Env overrides per-repo config. */
+function resolveMode(repoConfig = {}, raw = process.env.RUN_MY_AGENTS_MODE) {
+  if (raw === "off" || raw === "warn") return raw;
+  if (repoConfig.mode === "off" || repoConfig.mode === "warn") return repoConfig.mode;
+  return "warn";
+}
+
 const DEBUG = process.env.RUN_MY_AGENTS_DEBUG === "1";
 
 /** With RUN_MY_AGENTS_DEBUG=1, every decision and error goes to DIR/debug.log, since the hook never prints errors (#8). */
@@ -52,8 +57,14 @@ function globRe(glob) {
     .replace(/\u0000/g, ".*");
   return new RegExp(`(^|/)${body}$`);
 }
-export function ignored(file, extra = process.env.RUN_MY_AGENTS_IGNORE || "") {
-  const globs = [...DEFAULT_IGNORE, ...extra.split(",").map((g) => g.trim()).filter(Boolean)];
+export function ignored(file, extra = process.env.RUN_MY_AGENTS_IGNORE || "", repoIgnore = []) {
+  const extraList = Array.isArray(extra)
+    ? extra
+    : String(extra).split(",").map((g) => g.trim()).filter(Boolean);
+  const repoList = Array.isArray(repoIgnore)
+    ? repoIgnore.map((g) => String(g).trim()).filter(Boolean)
+    : String(repoIgnore || "").split(",").map((g) => g.trim()).filter(Boolean);
+  const globs = [...DEFAULT_IGNORE, ...repoList, ...extraList];
   return globs.some((g) => (g.includes("/") ? globRe(g).test(file) : globRe(g).test(basename(file))));
 }
 const LOCK = join(DIR, "claims.lock");
@@ -106,6 +117,18 @@ function readJson(path, fallback) {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return fallback;
+  }
+}
+
+function loadRepoConfig(startDir) {
+  let dir = resolve(startDir);
+  for (;;) {
+    const candidate = join(dir, ".run-my-agents.json");
+    const parsed = readJson(candidate, null);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    const parent = dirname(dir);
+    if (parent === dir) return {};
+    dir = parent;
   }
 }
 
@@ -175,14 +198,17 @@ function main() {
   const input = readJson(0, {});
   const session = input.session_id;
   if (session && input.hook_event_name === "SessionEnd") return release(session);
-  if (MODE === "off") return debug("off", session);
+  const cwd = input.cwd || process.cwd();
   const tool = input.tool_input || {};
   const raw = tool.file_path || tool.notebook_path;
   if (!session || !raw) return;
-  if (ignored(isAbsolute(raw) ? raw : resolve(input.cwd || process.cwd(), raw))) return debug("ignored", raw);
-
-  const cwd = input.cwd || process.cwd();
   const requestedPath = isAbsolute(raw) ? raw : resolve(cwd, raw);
+  const repoConfig = loadRepoConfig(dirname(requestedPath));
+  const mode = resolveMode(repoConfig);
+  if (mode === "off") return debug("off", session);
+  const ttlMs = resolveTtlMs(repoConfig);
+  if (ignored(requestedPath, process.env.RUN_MY_AGENTS_IGNORE || "", repoConfig.ignore)) return debug("ignored", raw);
+
   const file = canonical(requestedPath);
   const now = Date.now();
 
@@ -192,26 +218,30 @@ function main() {
   const state = readJson(FILE, { claims: {}, warned: {} });
   const claims = {};
   for (const [path, claim] of Object.entries(state.claims || {})) {
-    if (now - claim.at < TTL_MS) claims[path] = claim;
+    const claimTtl = Number.isFinite(claim?.ttlMs) && claim.ttlMs > 0 ? claim.ttlMs : ttlMs;
+    if (now - claim.at < claimTtl) claims[path] = claim;
   }
   const warned = {};
-  for (const [key, at] of Object.entries(state.warned || {})) {
-    if (now - at < TTL_MS) warned[key] = at;
+  for (const [key, entry] of Object.entries(state.warned || {})) {
+    const warnAt = typeof entry === "number" ? entry : entry?.at;
+    const warnTtl = typeof entry === "object" && Number.isFinite(entry?.ttlMs) && entry.ttlMs > 0 ? entry.ttlMs : ttlMs;
+    if (now - warnAt < warnTtl) warned[key] = entry;
   }
 
   const other = claims[file];
   const warnKey = other ? `${session}|${file}|${other.session}` : "";
+  const prevWarnAt = typeof warned[warnKey] === "number" ? warned[warnKey] : warned[warnKey]?.at;
   // A warning covers the other session's edits up to the moment it was given. If that session edits the file again
   // afterwards, this session is warned again (naming it), so it never overwrites newer work without being told.
   // A retry right after a warning still goes through: the other session has not edited since.
   let block = false;
   let again = false;
-  if (other && other.session !== session && !(warned[warnKey] >= other.at)) {
-    again = Boolean(warned[warnKey]);
-    warned[warnKey] = now;
+  if (other && other.session !== session && !(prevWarnAt >= other.at)) {
+    again = Boolean(prevWarnAt);
+    warned[warnKey] = { at: now, ttlMs: Math.max(ttlMs, other.ttlMs || ttlMs) };
     block = true;
   }
-  if (!block) claims[file] = { session, at: now, cwd, branch: branchOf(cwd), ...(input.transcript_path ? { transcript: input.transcript_path } : {}) };
+  if (!block) claims[file] = { session, at: now, ttlMs, cwd, branch: branchOf(cwd), ...(input.transcript_path ? { transcript: input.transcript_path } : {}) };
 
   const tmp = `${FILE}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify({ claims, warned }, null, 2));
@@ -221,7 +251,8 @@ function main() {
   debug(block ? "warned" : "claimed", session, file, block ? `held by ${other.session}` : "");
   if (!block) return;
   const where = other.branch ? ` on branch ${other.branch}` : "";
-  const drops = Math.max(1, Math.ceil((other.at + TTL_MS - now) / 60_000));
+  const activeTtl = Number.isFinite(other.ttlMs) && other.ttlMs > 0 ? other.ttlMs : ttlMs;
+  const drops = Math.max(1, Math.ceil((other.at + activeTtl - now) / 60_000));
   const msg = latestMessage(other.transcript);
   const msgNote = msg ? `Its latest message: "${msg}". ` : "";
   const reason =
