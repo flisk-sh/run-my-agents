@@ -5,10 +5,9 @@
 //   node hooks/status.mjs          claims in the current git repository
 //   node hooks/status.mjs --all    claims in every repository on this computer
 
-import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ttlMsFromEnv } from "./check.mjs";
 
@@ -52,11 +51,12 @@ export function statusText(state, { now = Date.now(), ttlMs = ttlMsFromEnv(), ro
   return lines.join("\n");
 }
 
+/** The folder that holds .git, walking up from the current folder; the current folder itself outside a repository. */
 function repoRoot() {
-  try {
-    return realpathSync.native(execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
-  } catch {
-    return realpathSync.native(process.cwd());
+  const start = realpathSync.native(process.cwd());
+  for (let dir = start; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return dir;
+    if (dirname(dir) === dir) return start;
   }
 }
 
