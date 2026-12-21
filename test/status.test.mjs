@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -48,7 +48,7 @@ test("the script reads claims.json without changing it", () => {
     const r = spawnSync(process.execPath, [join(root, "hooks", "status.mjs"), "--all"], { encoding: "utf8", env: { ...process.env, RUN_MY_AGENTS_DIR: dir } });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /dddd5555/);
-    assert.equal(spawnSync("cat", [file], { encoding: "utf8" }).stdout, body);
+    assert.equal(readFileSync(file, "utf8"), body);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
