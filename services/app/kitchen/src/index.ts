@@ -181,9 +181,10 @@ const server = createServer(async (req, res) => {
         try {
           reply = await runTurn(checkpoint, { input, cwd: body.cwd, model: body.model, effort: body.effort });
         } catch (e) {
-          // The turn failed (claude exited, timed out): say so, and keep the chat id so a retry resumes it.
+          // The turn failed (claude exited, timed out): log details server-side and keep the chat id so a retry resumes it.
+          console.error('runTurn failed', e);
           await store.save(checkpoint);
-          return sendJson(res, 502, { sessionId, error: String((e as Error).message ?? e) });
+          return sendJson(res, 502, { sessionId, error: 'turn execution failed' });
         }
         checkpoint.messages.push({ role: 'agent', content: reply, at: new Date().toISOString() });
         await store.save(checkpoint);
