@@ -12,6 +12,23 @@ const face = (role: string) => {
 	return { shape: a.shape, eyes: a.eyes, color: a.color, extra: a.extra };
 };
 const min = 60_000;
+const UNSAFE_CHAR_MAP: Record<string, string> = {
+	"<": "\\u003C",
+	">": "\\u003E",
+	"/": "\\u002F",
+	"\\": "\\\\",
+	"\b": "\\b",
+	"\f": "\\f",
+	"\n": "\\n",
+	"\r": "\\r",
+	"\t": "\\t",
+	"\0": "\\0",
+	"\u2028": "\\u2028",
+	"\u2029": "\\u2029",
+};
+
+const escapeUnsafeChars = (str: string) =>
+	str.replace(/[<>\/\\\b\f\n\r\t\0\u2028\u2029]/g, (x) => UNSAFE_CHAR_MAP[x] ?? x);
 // [id, role, title, model, branch, tokens, minutes ago, state, doing, feed]
 const S = [
 	{
@@ -208,7 +225,7 @@ const DATA = S.map((s) => ({
 
 // Answers the board's API calls in the browser. Times are made fresh on every load, so "2 min ago" stays true.
 const shim = `
-(()=>{const T=Date.now(),D=${JSON.stringify(DATA)};
+(()=>{const T=Date.now(),D=${escapeUnsafeChars(JSON.stringify(DATA))};
 for(const s of D){s.updatedAt=T-s.ago*${min};for(const f of s.feed){f.at=T-f.back*${min};f.t0=f.at;delete f.back}delete s.ago}
 const REPLY=["Got it. Working on that now.","On it: reading the code first, then I'll make the change.","Done. Tests pass, and I left a note in the PR."];let n=0;
 const ok=b=>Promise.resolve(new Response(JSON.stringify(b),{headers:{"content-type":"application/json"}}));
