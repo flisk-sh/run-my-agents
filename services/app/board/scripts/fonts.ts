@@ -14,7 +14,7 @@ async function get(file: string): Promise<Buffer> {
 }
 
 const sheet = (await get("flisk-sans.css")).toString();
-const names = [...new Set([...sheet.matchAll(/url\(([\w.-]+\.woff2)\)/g)].map((m) => m[1]))].sort();
+const names = [...new Set([...sheet.matchAll(/url\(([\w.-]+\.woff2)\)/g)].map((m) => m[1]))].sort((a, b) => a.localeCompare(b));
 const files = await Promise.all(names.map(async (n) => [n, (await get(n)).toString("base64")]));
 const css = sheet
 	.replace(/\/\*[\s\S]*?\*\/\s*/g, "")
