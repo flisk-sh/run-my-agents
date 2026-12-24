@@ -11,10 +11,11 @@ import { KITCHEN_CSS, KITCHEN_HTML, KITCHEN_JS } from "./kitchen/view";
 import { renderMarkdown } from "./markdown";
 import { EXTRAS } from "../../web/src/avatars";
 // A text import, so `bun build --compile` (the Mac app) embeds the file instead of reading node_modules at start.
-import PREACT_UMD from "../node_modules/preact/dist/preact.min.js" with { type: "text" };
+import PREACT_ESM from "../node_modules/preact/dist/preact.mjs" with { type: "text" };
+import { asGlobal } from "./preact-global";
 
-// Preact's UMD build (defines the global `preact`), inlined so the board works offline.
-const PREACT = (PREACT_UMD as unknown as string).replace(/\/\/# sourceMappingURL=.*$/m, "");
+// Preact as the global `preact`, inlined so the board works offline.
+const PREACT = asGlobal(PREACT_ESM as unknown as string);
 
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Run My Agents</title><style>
