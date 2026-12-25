@@ -934,7 +934,8 @@ export function mountKitchen(app: Hono, k: KitchenCtx) {
 		const holding = new Set(readTasks().filter((t) => t.assignee && t.stage !== "done").map((t) => t.assignee));
 		return reconcile({ sessions: k.read().map((s) => ({ id: s.id, hidden: s.hidden })), start: k.start, close: k.close, name: k.name, type: k.type, holding });
 	};
-	if (k.every) setInterval(tick, k.every).unref?.();
+	// One failed pass (a full disk, say) must not stop the board: say what went wrong and try again on the next one.
+	if (k.every) setInterval(() => tick().catch((e) => console.error(`kitchen: this pass failed, trying again: ${e instanceof Error ? e.message : e}`)), k.every).unref?.();
 
 	/** An order a pod sat on past its container's miss time is a strike, and goes back on the belt. */
 	function missed(now = Date.now()) {

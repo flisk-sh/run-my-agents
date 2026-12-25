@@ -908,27 +908,35 @@ export function readSessions(
 		for (const f of files) {
 			const path = join(root, folder, f);
 			const id = f.replace(/\.jsonl$/, "");
-			const st = statSync(path);
-			const mtime = st.mtimeMs;
-			const size = st.size;
-			if (now - mtime > maxAgeMs && !keep.has(id)) continue;
-			// Reading a transcript is the slow part: track file offsets so a refresh reads only appended lines.
-			let hit = parsed.get(path);
-			if (!hit || size < hit.offset || !hit.state) {
-				const text = readFileSync(path, "utf8");
-				const { lines, remainder } = splitLines(text);
-				const state = initSessionState(id, mtime);
-				if (state) feedSessionLines(state, lines, mtime);
-				hit = { mtime, size, offset: Buffer.byteLength(text, "utf8"), remainder, state, s: state ? finishSessionState(state) : undefined };
-				parsed.set(path, hit);
-			} else if (size > hit.offset) {
-				const chunk = readRange(path, hit.offset, size);
-				const { lines, remainder } = splitLines(hit.remainder + chunk);
-				feedSessionLines(hit.state, lines, mtime);
-				hit = { mtime, size, offset: size, remainder, state: hit.state, s: finishSessionState(hit.state) };
-				parsed.set(path, hit);
-			} else if (hit.mtime !== mtime) {
-				hit.mtime = mtime;
+			let hit: ReturnType<typeof parsed.get>;
+			try {
+				const st = statSync(path);
+				const mtime = st.mtimeMs;
+				const size = st.size;
+				if (now - mtime > maxAgeMs && !keep.has(id)) continue;
+				// Reading a transcript is the slow part: track file offsets so a refresh reads only appended lines.
+				hit = parsed.get(path);
+				if (!hit || size < hit.offset || !hit.state) {
+					const text = readFileSync(path, "utf8");
+					const { lines, remainder } = splitLines(text);
+					const state = initSessionState(id, mtime);
+					if (state) feedSessionLines(state, lines, mtime);
+					hit = { mtime, size, offset: Buffer.byteLength(text, "utf8"), remainder, state, s: state ? finishSessionState(state) : undefined };
+					parsed.set(path, hit);
+				} else if (size > hit.offset) {
+					const chunk = readRange(path, hit.offset, size);
+					const { lines, remainder } = splitLines(hit.remainder + chunk);
+					feedSessionLines(hit.state, lines, mtime);
+					hit = { mtime, size, offset: size, remainder, state: hit.state, s: finishSessionState(hit.state) };
+					parsed.set(path, hit);
+				} else if (hit.mtime !== mtime) {
+					hit.mtime = mtime;
+				}
+			} catch (e) {
+				// Deleted between the listing and the read: it is gone, and the other sessions still count.
+				if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+				parsed.delete(path);
+				continue;
 			}
 			// A copy, so what callers set on it (title, pin, type) never sticks to the cached one.
 			if (hit.s) out.push({ ...hit.s, file: path });

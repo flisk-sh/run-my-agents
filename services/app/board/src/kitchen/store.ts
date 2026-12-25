@@ -1,6 +1,6 @@
 // One JSON file per collection in the board's data folder. Writes go to a temp file and are renamed into place, so
 // a crash or a second board never leaves half a file behind.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../prefs";
 
@@ -20,8 +20,14 @@ export class JsonStore<T> {
 	write(all: T[]): T[] {
 		mkdirSync(dataDir(), { recursive: true });
 		const tmp = `${this.file()}.${process.pid}.tmp`;
-		writeFileSync(tmp, JSON.stringify(all, null, 2));
-		renameSync(tmp, this.file());
+		try {
+			writeFileSync(tmp, JSON.stringify(all, null, 2));
+			renameSync(tmp, this.file());
+		} catch (e) {
+			// A full disk: the old file is still whole, and the half-written copy must not take up more space.
+			rmSync(tmp, { force: true });
+			throw e;
+		}
 		return all;
 	}
 	/** Reads, changes and writes in one step; returns what `fn` returns. */
