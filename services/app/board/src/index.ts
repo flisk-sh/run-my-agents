@@ -1017,7 +1017,7 @@ export function createApp(
 		...(deps.prWatch ? { prWatch: deps.prWatch } : {}),
 		...(deps.mergeRun ? { mergeRun: deps.mergeRun } : {}),
 	});
-	if (deps.kitchenEvery) kick = () => { void kitchen.tick(); };
+	if (deps.kitchenEvery) kick = () => { kitchen.tick().catch((e) => console.error(`kitchen: this pass failed, trying again: ${e instanceof Error ? e.message : e}`)); };
 	// The page is one document with its script inline, so a cached copy keeps running yesterday's
 	// script against today's API. The board restarts on every edit; never let a tab hold the old one.
 	app.get("/", (c) => c.html(PAGE, 200, { "cache-control": "no-store" }));

@@ -1,5 +1,5 @@
 // The board must outlive a session file that disappears while it is read, and a disk that is full (#473).
-import { expect, spyOn, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,13 @@ test("a session file that is gone when it is read is skipped, and the others are
 	}
 });
 
+const dataDir = process.env.RUN_MY_AGENTS_DIR;
+// The next test file must not get the unwritable folder.
+afterEach(() => {
+	if (dataDir === undefined) delete process.env.RUN_MY_AGENTS_DIR;
+	else process.env.RUN_MY_AGENTS_DIR = dataDir;
+});
+
 /** A data folder where the collection cannot be saved: a folder stands where its file should go. */
 const unwritable = (name: string) => {
 	const dir = mkdtempSync(join(tmpdir(), "rma-full-"));
@@ -37,12 +44,16 @@ test("a write that fails says so and leaves no temp file", () => {
 test("a control loop pass that cannot save is logged and tried again", async () => {
 	unwritable("containers.json");
 	const logged = spyOn(console, "error").mockImplementation(() => {});
+	const timers = spyOn(globalThis, "setInterval");
 	try {
 		createApp(() => [], async () => {}, { kitchenEvery: 10 });
 		for (let i = 0; i < 100 && logged.mock.calls.length < 2; i++) await Bun.sleep(10);
 		expect(logged.mock.calls.length).toBeGreaterThanOrEqual(2);
 		expect(String(logged.mock.calls[0][0])).toContain("kitchen: this pass failed");
 	} finally {
+		// A loop left running would work on the orders of the next test file.
+		for (const t of timers.mock.results) clearInterval(t.value as Timer);
+		timers.mockRestore();
 		logged.mockRestore();
 	}
 });
