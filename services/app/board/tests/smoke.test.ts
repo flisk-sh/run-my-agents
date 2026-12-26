@@ -80,4 +80,52 @@ describe("board smoke", () => {
 			server.stop(true);
 		}
 	});
+
+	it.skipIf(!hasBrowser && !process.env.BOARD_SMOKE)("finds sessions, keeps the view in the address, and clears it", async () => {
+		const made = [
+			parseSession("s1", [ask("first fixture"), edit("/repo/a.ts")], now),
+			parseSession("s2", [ask("second fixture"), edit("/repo/b.ts")], now),
+		];
+		const sessions = made.filter((s): s is NonNullable<typeof s> => s !== undefined);
+		const server = Bun.serve({ port: 0, fetch: createApp(() => sessions).fetch });
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			const url = `http://127.0.0.1:${server.port}/`;
+			const rows = () => page.locator("#side [data-sel]").evaluateAll((all) => all.map((row) => (row as HTMLElement).dataset.sel));
+			await page.goto(`${url}?other=1`);
+			await page.locator('[data-sel="s2"]').waitFor();
+
+			// F jumps to the box; typing keeps the focus while the list is drawn again
+			await page.locator("body").press("f");
+			await page.keyboard.type("second main");
+			await page.waitForFunction(() => document.querySelectorAll("#side [data-sel]").length === 1);
+			expect(await rows()).toEqual(["s2"]);
+			expect(await page.locator("#find").inputValue()).toBe("second main");
+			expect(new URL(page.url()).search).toBe("?other=1&q=second+main");
+
+			// The same address shows the same view
+			await page.reload();
+			await page.locator('[data-sel="s2"]').waitFor();
+			expect(await rows()).toEqual(["s2"]);
+
+			// Nothing matches: say so, and offer the way back
+			await page.locator('[data-is="pinned"]').click();
+			await page.getByText("No agent matches.").waitFor();
+			expect(await rows()).toEqual([]);
+			await page.getByText("Show all").click();
+			await page.locator('[data-sel="s1"]').waitFor();
+			expect(new URL(page.url()).search).toBe("?other=1");
+
+			// Escape in the box clears it too
+			await page.locator("#find").fill("first");
+			await page.waitForFunction(() => document.querySelectorAll("#side [data-sel]").length === 1);
+			await page.locator("#find").press("Escape");
+			await page.locator('[data-sel="s2"]').waitFor();
+			expect(await page.locator("#find").inputValue()).toBe("");
+		} finally {
+			await browser.close();
+			server.stop(true);
+		}
+	});
 });

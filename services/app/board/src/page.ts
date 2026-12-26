@@ -7,6 +7,7 @@ import { FONT_CSS } from "./font-css.generated";
 //
 //   app 22 ─ pad 8 ─► panel 14 ─ pad 6 ─► row 8 ─ pad 4 ─► chip 4
 
+import { matches } from "./find";
 import { KITCHEN_CSS, KITCHEN_HTML, KITCHEN_JS } from "./kitchen/view";
 import { renderMarkdown } from "./markdown";
 import { EXTRAS } from "../../web/src/avatars";
@@ -416,6 +417,9 @@ body.dnd .grp[data-grp="Pinned"],body.dnd .grp[data-grp="Closed"]{outline:1px da
 
 .gby{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 10px 0;font:600 10px var(--mono)}.gby span{color:var(--muted);margin-right:2px;text-transform:uppercase;letter-spacing:.06em;font-size:9px}
 .gby b{padding:4px 9px;border-radius:999px;color:var(--muted);background:rgba(255,255,255,.04);cursor:pointer;font-weight:600;transition:color .2s,background .2s,transform .15s}.gby b:hover{color:var(--text);background:rgba(255,255,255,.08)}.gby b:active{transform:scale(.94)}
+.find{position:relative;margin:10px 10px 0}.find input{width:100%;height:32px;padding:0 30px 0 10px;border:0;border-radius:var(--r-row);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px var(--line);color:var(--text);font-size:13px}
+.find input::placeholder{color:var(--muted)}.find input:focus-visible{outline:2px solid var(--mint);outline-offset:1px}.find button{position:absolute;right:4px;top:4px;width:24px;height:24px;padding:0;border:0;border-radius:var(--r-chip);background:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer}.find button:hover{color:var(--text)}
+.none{margin:16px 10px;color:var(--muted);font-size:12px}
 .gby b.on{color:#04120a;background:var(--mint);box-shadow:0 0 12px -3px var(--mint)}
 
 /* The role sits under the face, like a name tag. */
@@ -520,6 +524,7 @@ body.plain .rl,body.plain .ag,body.plain .md,body.plain .prc,body.plain .ach,bod
 body.plain .avc .rl{padding:0;font-size:11px}
 body.plain .btn,body.plain .hb span,body.plain .gby b,body.plain .dsw b,body.plain .lbtn,body.plain .qnow,body.plain .cpb,body.plain .chev{background:#f6f8fa!important;color:var(--text);border:1px solid var(--line);border-radius:6px;font:500 12px var(--body)}
 body.plain .btn:hover,body.plain .hb span:hover,body.plain .gby b:hover,body.plain .dsw b:hover{background:#eaeef2!important}
+body.plain .find input{background:#fff;border:1px solid var(--line);box-shadow:none;border-radius:6px}
 body.plain .gby b.on,body.plain .dsw b.on,body.plain .hb span.on{background:#ddf4ff!important;border-color:#54aeff;color:#0969da}
 body.plain .dsw{background:transparent!important;gap:4px;padding:0}
 body.plain .btn.new,body.plain .send{background:#1f883d!important;color:#fff!important;border:1px solid rgba(31,35,40,.15);border-radius:6px}
@@ -638,6 +643,13 @@ const GBY=[["status","Status"],["type","Type"],["model","Model"],["folder","Fold
 let gby=(()=>{try{return localStorage.getItem("rma-group")||"status"}catch(e){return"status"}})();
 const GKEY={type:s=>s.role||"Code",model:s=>{const m=mdl((s.tune&&s.tune.model)||s.model);return m?m.label:"Unknown"},folder:s=>(s.cwd||"").split("/").filter(Boolean).pop()||"No folder",branch:s=>s.branch||"No branch",pr:s=>{const p=s.prs||[];if(!p.length)return"No pull request";const o=p.find(x=>x.state==="OPEN");return o?(o.draft?"Draft PR":o.checks==="fail"?"Open, checks failing":"Open PR"):p.some(x=>x.state==="MERGED")?"Merged":"Closed PR"}};
 function groupList(){if(gby==="status"||!GKEY[gby])return GROUPS;const k=GKEY[gby],names=[...new Set(S.filter(s=>!s.hidden).map(k))].sort((a,b)=>S.filter(s=>!s.hidden&&k(s)===b).length-S.filter(s=>!s.hidden&&k(s)===a).length||a.localeCompare(b));return names.map(n=>[n,s=>!s.hidden&&k(s)===n]).concat([["Closed",s=>s.hidden]])}
+/* Search and filters live in the address, so a view can be bookmarked and survives a reload. */
+const matches=${matches.toString()};
+const FIS=[["working","Working"],["idle","Idle"],["pinned","Pinned"],["clashing","Clashing"]];
+let flt=(()=>{const p=new URLSearchParams(location.search),is=p.get("is")||"";return{q:p.get("q")||"",is:FIS.some(x=>x[0]===is)?is:"",agent:Object.hasOwn(AGENT_BADGE,p.get("agent")||"")?p.get("agent"):""}})();
+const filtering=()=>!!(flt.q.trim()||flt.is||flt.agent);
+function setFilter(n){flt={...flt,...n};last="";render();const u=new URL(location.href);for(const k of ["q","is","agent"]){if(flt[k].trim())u.searchParams.set(k,flt[k]);else u.searchParams.delete(k)}history.replaceState(history.state,"",u)}
+function clearFilter(){setFilter({q:"",is:"",agent:""})}
 function face(s,n){const f=s.face,m=motion(s);return H("div",{class:"av"+(m.low?" low":m.wig?" wig":""),"data-face":s.id,style:"width:"+n+"px;height:"+n+"px;"+m.style},mini(f,n),n>32?H("span",{class:"dot "+state(s)}):null)}
 // The sidebar is a Preact component (preact is inlined above); the rest of the page still draws HTML strings.
 const{h:H,Fragment:Frag,render:pRender}=preact;
@@ -652,18 +664,23 @@ function SideRow({s}){const unread=!(s.id in seen)?0:s.feed.filter(x=>x.at>seen[
    s.links?H("span",{class:"prc lnc","data-links":s.id,title:s.links+" link"+(s.links>1?"s":"")+" in this chat. Hover to see them"},ico(IC.link),s.links):null,rowAct(s)),
   H("small",null,[s.doing||"",kt(s.tokens.used)+" tok"+(limFor(s)?" / "+kt(limFor(s)):"")].filter(Boolean).join(" · "))),
  unread>0&&s.id!==sel?H("span",{class:"badge"},unread):null)}
-function SideGroup({g,f}){const xs=ordSort(S.filter(f));
- if(!xs.length)return g==="Pinned"?H("div",{class:"grp phold","data-grp":"Pinned"},"Drag an agent here to pin it"):null;
- return H(Frag,null,H("div",{class:"grp","data-grp":g},(fold[g]?"▸":"▾")+" "+g+" · "+xs.length),fold[g]?null:xs.map(s=>H(SideRow,{s,key:s.id})))}
-function Side({groups}){const newBtn=H("button",{class:"btn new","data-act":"newopen"},ico(IC.plus),"New session");
+function SideGroup({g,f}){const on=filtering(),xs=ordSort(S.filter(s=>f(s)&&(!on||matches(s,flt,state(s))))),folded=fold[g]&&!on;/* a match in a folded group is shown */
+ if(!xs.length)return g==="Pinned"&&!on?H("div",{class:"grp phold","data-grp":"Pinned"},"Drag an agent here to pin it"):null;
+ return H(Frag,null,H("div",{class:"grp","data-grp":g},(folded?"▸":"▾")+" "+g+" · "+xs.length),folded?null:xs.map(s=>H(SideRow,{s,key:s.id})))}
+function Find(){const ags=Object.keys(AGENT_BADGE).filter(a=>a===flt.agent||S.some(s=>s.agent===a));
+ return H(Frag,null,H("div",{class:"find",role:"search"},H("input",{id:"find",type:"text",value:flt.q,placeholder:"Find by name, folder, branch or model","aria-label":"Find an agent",autocomplete:"off",spellcheck:"false",onInput:e=>setFilter({q:e.target.value})}),filtering()?H("button",{type:"button","data-act":"findclear",title:"Clear the search and filters","aria-label":"Clear the search and filters"},"×"):null),
+ H("div",{class:"gby"},H("span",null,"Show"),FIS.map(([k,l])=>H("b",{key:k,class:k===flt.is?"on":"","data-is":k,"aria-pressed":String(k===flt.is)},l)),ags.length>1?ags.map(a=>H("b",{key:a,class:a===flt.agent?"on":"","data-ag":a,"aria-pressed":String(a===flt.agent)},AGENT_LABEL[a])):null))}
+function Side({groups}){const open=S.filter(s=>!s.hidden).length,found=filtering()?S.filter(s=>matches(s,flt,state(s))).length:-1,count=found<0?open:found+" of "+S.length;const newBtn=H("button",{class:"btn new","data-act":"newopen"},ico(IC.plus),"New session");
  if(!groups)return H(Frag,null,H("div",{class:"proj"},"Run My Agents"),H("div",{class:"btns"},newBtn));
  return H(Frag,null,
- H("div",{class:"proj","data-act":"proj"},H("span",null,"Run My Agents"),H("small",{class:"cnt"},H("i",null),S.filter(s=>!s.hidden).length+" agents")),
+ H("div",{class:"proj","data-act":"proj"},H("span",null,"Run My Agents"),H("small",{class:"cnt"},H("i",null),count+" agents")),
  H("div",{class:"btns"},newBtn,H("button",{class:"btn","data-act":"limits"},ico(IC.gauge),L.sessionTokens?"Limit "+limLabel(L.sessionTokens)+" per session":"Set token limit")),
  showLimits?limPanel():null,
  H("div",{class:"dsw","data-tip":"Switch between the current design and a plain one with no glow or animation"},[["current","Current design"],["plain","Plain design"]].map(([k,l])=>H("b",{key:k,class:k===design?"on":"","data-design":k},l))),
  H("div",{class:"gby"},H("span",null,"Group by"),GBY.map(([k,l])=>H("b",{key:k,class:k===gby?"on":"","data-gby":k},l))),
+ H(Find),
  umuxChip(),
+ found===0?H("p",{class:"none",role:"status"},"No agent matches. ",H("button",{class:"btn","data-act":"findclear"},"Show all")):null,
  groups.map(([g,f])=>H(SideGroup,{g,f,key:g})))}
 function drawSide(groups){pRender(H(Side,{groups}),$("side"))}
 function Head({s}){const t=s.title||"";return H(Frag,null,face(s,34),
@@ -738,6 +755,7 @@ document.addEventListener("click",e=>{
  const g=e.target.closest("[data-grp]");if(g){fold[g.dataset.grp]=!fold[g.dataset.grp];render();return}
  const s=S.find(x=>x.id===sel),a=e.target.closest("[data-act]");
  if(a){const k=a.dataset.act;
+  if(k==="findclear"){clearFilter();$("find").focus();return}
   if(k==="umux"){e.stopImmediatePropagation();showUmux(a);return}
   if(k==="go"){sel=a.dataset.other;first=true;render()}
   else if(k==="mute"){muted[s.id]=!muted[s.id];render();toast(muted[s.id]?"Clash warnings hidden for "+s.role:"Clash warnings shown")}
@@ -772,6 +790,8 @@ document.addEventListener("click",e=>{
  const cc=e.target.closest("[data-copycode]");if(cc){cp(cc.parentElement.querySelector("code").textContent);return}
  const qn=e.target.closest("[data-qnow]");if(qn){queueAct("api/queue/now",qn.dataset.qnow);return}
  const qd=e.target.closest("[data-qdrop]");if(qd){queueAct("api/queue/drop",qd.dataset.qdrop);return}
+ const fi=e.target.closest("[data-is]");if(fi){setFilter({is:flt.is===fi.dataset.is?"":fi.dataset.is});return}
+ const fa=e.target.closest("[data-ag]");if(fa){setFilter({agent:flt.agent===fa.dataset.ag?"":fa.dataset.ag});return}
  const gb=e.target.closest("[data-gby]");if(gb){gby=gb.dataset.gby;try{localStorage.setItem("rma-group",gby)}catch(_){}last="";render();return}
  const cl=e.target.closest("[data-col]");if(cl){const k=cl.dataset.col;if(COL.has(k))COL.delete(k);else COL.add(k);render();return}
  if(e.target.closest("a"))return;
@@ -1034,21 +1054,21 @@ document.addEventListener("focusin",e=>{const c=e.target.closest&&e.target.close
 document.addEventListener("click",e=>{const c=e.target.closest("[data-pop]");if(c){e.stopPropagation();if(apEl&&apEl._chip===c)hideAct();else showAct(c)}},true);
 document.addEventListener("click",e=>{if(apEl&&!e.target.closest(".apop")&&!e.target.closest("[data-pop]"))hideAct()});
 /* Accessibility: every clickable chip, row and option works from the keyboard and is announced as a button. */
-const CLICKABLE='[data-act],[data-sel],[data-opt],[data-pick],[data-gby],[data-qnow],[data-qdrop],[data-col],[data-prs],[data-pop],[data-mpick],[data-ctext],[data-face],[data-setmode],[data-effort],[data-think]';
+const CLICKABLE='[data-act],[data-sel],[data-opt],[data-pick],[data-gby],[data-is],[data-ag],[data-qnow],[data-qdrop],[data-col],[data-prs],[data-pop],[data-mpick],[data-ctext],[data-face],[data-setmode],[data-effort],[data-think]';
 function a11y(root){root.querySelectorAll(CLICKABLE).forEach(el=>{if(el.matches("button,a,input,textarea,select"))return;if(!el.hasAttribute("tabindex"))el.tabIndex=0;if(!el.hasAttribute("role"))el.setAttribute("role","button");if(!el.hasAttribute("aria-label")){const l=el.getAttribute("title")||(el.dataset.face?((S.find(x=>x.id===el.dataset.face)||{}).role||"Agent")+" agent":"");if(l)el.setAttribute("aria-label",l)}});
  root.querySelectorAll(".it[data-sel]").forEach(el=>el.setAttribute("aria-current",el.classList.contains("sel")?"true":"false"))}
 new MutationObserver(()=>a11y(document.body)).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener("keydown",e=>{const t=e.target;if((e.key==="Enter"||e.key===" ")&&t&&t.getAttribute&&t.getAttribute("role")==="button"&&!t.matches("button,a,input,textarea,select")){e.preventDefault();t.click()}});
 /* Shortcuts: ? lists them, Alt+Up/Down moves between agents, / jumps to the message box, Esc closes popovers. */
-function goAgent(d){const ids=[...document.querySelectorAll("#side .it[data-sel]")].map(x=>x.dataset.sel);if(!ids.length)return;const i=ids.indexOf(sel);const n=ids[(i+d+ids.length)%ids.length];const row=document.querySelector('#side .it[data-sel="'+n+'"]');if(row){row.click();row.focus()}}
+function goAgent(d){const ids=[...document.querySelectorAll("#side .it[data-sel]")].map(x=>x.dataset.sel);if(!ids.length)return;const i=ids.indexOf(sel);const n=i<0?ids[d>0?0:ids.length-1]:ids[(i+d+ids.length)%ids.length];const row=document.querySelector('#side .it[data-sel="'+n+'"]');if(row){row.click();row.focus()}}
 function showKeys(){let k=$("keys");if(k){k.remove();return}k=document.createElement("div");k.id="keys";k.className="keys";k.setAttribute("role","dialog");k.setAttribute("aria-label","Keyboard shortcuts");
- pRender(H("div",{class:"kbox"},H("h3",null,"Keyboard shortcuts"),[["?","Show or hide this list"],["⌘ K","Jump to any agent or action"],["⌥ ↑ / ⌥ ↓","Previous or next agent"],["/","Write a message"],["Enter","Send (or queue while the agent is busy)"],["⌘ Enter","Pick the highlighted answer"],["↑ in the message box","Your earlier messages"],["Tab, then Enter","Use any chip, row or button"],["Esc","Close popovers and dialogs"]].map(([a,b])=>H("div",{key:a},H("kbd",null,a),H("span",null,b))),H("p",null,"Every chip with a dot or ring opens details on hover, focus or click.")),k);
+ pRender(H("div",{class:"kbox"},H("h3",null,"Keyboard shortcuts"),[["?","Show or hide this list"],["⌘ K","Jump to any agent or action"],["⌥ ↑ / ⌥ ↓","Previous or next agent"],["/","Write a message"],["F","Find an agent"],["Enter","Send (or queue while the agent is busy)"],["⌘ Enter","Pick the highlighted answer"],["↑ in the message box","Your earlier messages"],["Tab, then Enter","Use any chip, row or button"],["Esc","Close popovers and dialogs"]].map(([a,b])=>H("div",{key:a},H("kbd",null,a),H("span",null,b))),H("p",null,"Every chip with a dot or ring opens details on hover, focus or click.")),k);
  k.addEventListener("click",e=>{if(e.target===k)k.remove()});document.body.appendChild(k)}
 document.addEventListener("keydown",e=>{const typing=e.target&&e.target.matches&&e.target.matches("input,textarea,[contenteditable]");
- if(e.key==="Escape"){hideAct();const k=$("keys");if(k)k.remove()}
+ if(e.key==="Escape"){if(e.target.id==="find"&&filtering())clearFilter();hideAct();const k=$("keys");if(k)k.remove()}
  if(e.altKey&&(e.key==="ArrowUp"||e.key==="ArrowDown")&&(!typing||e.target.id==="msg")){e.preventDefault();goAgent(e.key==="ArrowUp"?-1:1);return}
  if(typing||e.metaKey||e.ctrlKey||e.altKey)return;
- if(e.key==="?"){e.preventDefault();showKeys()}else if(e.key==="/"){const m=$("msg");if(m){e.preventDefault();m.focus()}}});
+ if(e.key==="?"){e.preventDefault();showKeys()}else if(e.key==="/"){const m=$("msg");if(m){e.preventDefault();m.focus()}}else if(e.key.toLowerCase()==="f"&&$("find")){e.preventDefault();$("find").focus()}});
 setInterval(()=>{document.querySelectorAll("[data-since]").forEach(e=>{e.textContent=clock(Date.now()-Number(e.dataset.since))})},1000);
 /* ⌘K: jump to any agent or action by typing a few letters. */
 function palItems(){const acts=[["New session",()=>document.querySelector('[data-act="newopen"]')?.click()],["Keyboard shortcuts",()=>showKeys()],["Rate the board (UMUX-Lite)",()=>showUmux(document.querySelector(".umux")||document.body)]].concat(GBY.map(([k,l])=>["Group by "+l,()=>{gby=k;try{localStorage.setItem("rma-group",k)}catch(_){}last="";render()}]));
