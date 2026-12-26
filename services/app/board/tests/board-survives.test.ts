@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/index";
 import { JsonStore } from "../src/kitchen/store";
-import { readSessions } from "../src/sessions";
+import { readCodexSessions, readSessions } from "../src/sessions";
 
 test("a session file that is gone when it is read is skipped, and the others are still listed", () => {
 	const root = mkdtempSync(join(tmpdir(), "rma-gone-"));
@@ -15,6 +15,19 @@ test("a session file that is gone when it is read is skipped, and the others are
 		symlinkSync(join(root, "nowhere"), join(root, "proj", "a-gone.jsonl"));
 		writeFileSync(join(root, "proj", "b-here.jsonl"), `${JSON.stringify({ type: "user", message: { content: "Still here" } })}\n`);
 		expect(readSessions(root, 60 * 60_000, Date.now()).map((s) => s.title)).toEqual(["Still here"]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a Codex session file that is gone when it is read does not stop the list", () => {
+	const root = mkdtempSync(join(tmpdir(), "rma-codex-gone-"));
+	try {
+		const now = new Date(2026, 11, 26, 12).getTime();
+		const day = join(root, "2026", "12", "26");
+		mkdirSync(day, { recursive: true });
+		symlinkSync(join(root, "nowhere"), join(day, "rollout-gone.jsonl"));
+		expect(readCodexSessions(root, 60 * 60_000, now)).toEqual([]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

@@ -628,9 +628,18 @@ export function readCodexSessions(
 		}
 		for (const f of files) {
 			const path = join(dir, f);
-			const mtime = statSync(path).mtimeMs;
-			if (now - mtime > maxAgeMs) continue;
-			const s = parseCodexSession(readFileSync(path, "utf8").split("\n"), mtime);
+			let mtime: number;
+			let text: string;
+			try {
+				mtime = statSync(path).mtimeMs;
+				if (now - mtime > maxAgeMs) continue;
+				text = readFileSync(path, "utf8");
+			} catch (e) {
+				// Deleted between the listing and the read, as in readSessions.
+				if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+				continue;
+			}
+			const s = parseCodexSession(text.split("\n"), mtime);
 			if (s) {
 				s.file = path;
 				out.push(s);
