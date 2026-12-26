@@ -91,7 +91,11 @@ jobs:
       - run: bun run typecheck
       - name: Bundled fonts match flisk-themes
         run: bun scripts/fonts.ts --check
+      # tests/smoke.test.ts opens the board in a real browser (#59).
+      - run: bunx playwright install chromium
       - run: bun test
+        env:
+          BOARD_SMOKE: "1"
       # The eval itself calls paid models and runs by hand; its grader is plain logic and runs here.
       - name: Eval grader (evals/kitchen-steps)
         run: bun test ../../../evals/kitchen-steps

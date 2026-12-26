@@ -4,7 +4,8 @@ import { chromium } from "playwright";
 import { createApp } from "../src/index";
 import { parseSession } from "../src/sessions";
 
-// CI has no Chromium, so this test is skipped there. To run it here: bunx playwright install chromium
+// Skipped where Chromium is missing. To run it here: bunx playwright install chromium. The Board job in CI installs it and
+// sets BOARD_SMOKE, so there a missing browser fails the test instead of skipping it.
 const hasBrowser = (() => {
 	try {
 		return existsSync(chromium.executablePath());
@@ -26,7 +27,7 @@ const edit = (file: string, ts = "2026-11-01T11:58:00Z") =>
 	});
 
 describe("board smoke", () => {
-	it.skipIf(!hasBrowser)("opens the board on fixture transcripts, clicks a session, sends, queues, and clicks Send now", async () => {
+	it.skipIf(!hasBrowser && !process.env.BOARD_SMOKE)("opens the board on fixture transcripts, clicks a session, sends, queues, and clicks Send now", async () => {
 		const s1 = parseSession("s1", [ask("first fixture"), edit("/repo/a.ts")], now);
 		const s2 = parseSession("s2", [ask("second fixture"), edit("/repo/b.ts")], now);
 		const sessions = [s1, s2].filter((s): s is NonNullable<typeof s> => s !== undefined);
