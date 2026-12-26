@@ -5,8 +5,8 @@
 // text with the fonts installed on this machine; the output is committed, so the app never renders anything.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Resvg } from "@resvg/resvg-js";
 import { fileURLToPath } from "node:url";
+import { Resvg } from "@resvg/resvg-js";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const og = new Resvg(readFileSync(join(here, "brand/og.svg"), "utf8"), {

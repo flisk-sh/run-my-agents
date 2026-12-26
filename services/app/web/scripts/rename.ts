@@ -4,8 +4,8 @@
 // brand/og.svg and run `bun run icons`.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const { values } = parseArgs({
 	options: {
