@@ -21,7 +21,7 @@ function minutes(ms) {
 /** True when `path` is `root` or lies inside it. */
 function inside(root, path) {
   const rel = relative(root, path);
-  return rel === "" || (!rel.startsWith("..") && !rel.startsWith(sep) && rel !== ".." && !/^[a-zA-Z]:/.test(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !rel.startsWith(sep) && rel !== ".." && !/^[a-zA-Z]:/.test(rel));
 }
 
 /**
