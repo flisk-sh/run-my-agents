@@ -92,7 +92,7 @@ jobs:
       - name: Bundled fonts match flisk-themes
         run: bun scripts/fonts.ts --check
       # tests/smoke.test.ts opens the board in a real browser (#59).
-      - run: bun run playwright install chromium # the locked version
+      - run: ./node_modules/.bin/playwright install chromium
       - run: bun test
         env:
           BOARD_SMOKE: "1"
