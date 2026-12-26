@@ -14,6 +14,8 @@ No server, no account, no keys. Everything stays in `~/.run-my-agents/claims.jso
 
 ## Install
 
+<a href="https://mcps.flisk.si/#run-my-agents"><img width="380" height="200" src="https://mcps.flisk.si/card/run-my-agents.svg" alt="Run My Agents MCP server"></a>
+
 In Claude Code:
 
 ```
