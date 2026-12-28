@@ -45,12 +45,12 @@ export const MAC_INSTALL_CMD =
 export const MAC_UNBLOCK = 'xattr -cr "/Applications/Run My Agents.app"';
 
 function downloadMac(t: Copy): string {
-	return `<div class="dl"><div class="acts"><a class="dlb" id="dlb" href="#mac-steps" data-cmd="${esc(MAC_INSTALL_CMD)}"><b>${t.download}</b></a><a class="btn alt" href="#install">${t.addPlugin}</a></div><p class="sub">${t.downloadSub}</p><div class="steps" id="mac-steps"><p class="ok" id="dlok">Do this:</p><ol><li>Open <b>Terminal</b>: press <b>⌘ Space</b>, type Terminal, press <b>Enter</b>.</li><li>Paste with <b>⌘ V</b> and press <b>Enter</b>. The app installs and opens.</li></ol><pre class="dlcmd" id="dlcmd">${esc(MAC_INSTALL_CMD)}</pre><p class="small">Run it again any time to update. macOS blocks apps downloaded in a browser that Apple has not approved, so the app installs from Terminal instead.</p><details><summary>Prefer the zip?</summary><p><a href="${MAC_DOWNLOAD}">Download Run-My-Agents-macOS.zip</a>. After you move it to Applications, run this once:</p><pre>${esc(MAC_UNBLOCK)}</pre></details></div></div>`;
+	return `<div class="dl"><div class="acts"><a class="dlb" id="dlb" href="#mac-steps" data-flisk-event="copy_install" data-cmd="${esc(MAC_INSTALL_CMD)}"><b>${t.download}</b></a><a class="btn alt" href="#install">${t.addPlugin}</a></div><p class="sub">${t.downloadSub}</p><div class="steps" id="mac-steps"><p class="ok" id="dlok">Do this:</p><ol><li>Open <b>Terminal</b>: press <b>⌘ Space</b>, type Terminal, press <b>Enter</b>.</li><li>Paste with <b>⌘ V</b> and press <b>Enter</b>. The app installs and opens.</li></ol><pre class="dlcmd" id="dlcmd">${esc(MAC_INSTALL_CMD)}</pre><p class="small">Run it again any time to update. macOS blocks apps downloaded in a browser that Apple has not approved, so the app installs from Terminal instead.</p><details><summary>Prefer the zip?</summary><p><a href="${MAC_DOWNLOAD}">Download Run-My-Agents-macOS.zip</a>. After you move it to Applications, run this once:</p><pre>${esc(MAC_UNBLOCK)}</pre></details></div></div>`;
 }
 
 /** Commands on a dark panel, one per line, with a Copy button that shows when JavaScript runs. */
 function commands(t: Copy, lines: readonly string[], prompt = "$"): string {
-	return `<pre>${lines.map((l) => `<span aria-hidden="true">${prompt} </span>${esc(l)}`).join("\n")}</pre><button type="button" class="cp" data-copy="${esc(lines.join("\n"))}" data-done="${t.copied}">${t.copy}</button>`;
+	return `<pre>${lines.map((l) => `<span aria-hidden="true">${prompt} </span>${esc(l)}`).join("\n")}</pre><button type="button" class="cp" data-flisk-event="copy_install" data-copy="${esc(lines.join("\n"))}" data-done="${t.copied}">${t.copy}</button>`;
 }
 const pluginCommands = () => installSteps()?.commands ?? [];
 
@@ -173,7 +173,7 @@ export function homePage(
 		{
 			lang,
 			path: lang === "zh" ? "zh/" : "",
-			title: `${SITE.name}: ${t.tagline}`,
+			title: `Flisk ${SITE.name}: ${t.tagline}`,
 			description: t.description,
 		},
 		`${hero(t)}${board(t, root)}${note(t)}${cases(t)}${kitchen(t, root)}${yours(t, base)}${missing(t)}${end(t, lang)}<script>${DL_SCRIPT}</script><script src="${root}${script}" defer></script>`,

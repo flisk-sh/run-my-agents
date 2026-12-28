@@ -216,7 +216,7 @@ describe("Mac install", () => {
 		const html = await res.text();
 		// the button carries the command; with no JavaScript it links to the steps, which :target shows
 		expect(html).toMatch(
-			/<a class="dlb" id="dlb" href="#mac-steps" data-cmd="curl -fsSL https:\/\/run-my-agents\.flisk\.si\/install\.sh \| sh"/,
+			/<a class="dlb" id="dlb" href="#mac-steps" data-flisk-event="copy_install" data-cmd="curl -fsSL https:\/\/run-my-agents\.flisk\.si\/install\.sh \| sh"/,
 		);
 		expect(html).toContain('id="mac-steps"');
 		// no JavaScript: the link's own #mac-steps target is what shows the steps

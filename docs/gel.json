@@ -1,5 +1,6 @@
 {
   "mode": "block",
+  "finished": { "what": "Copied the install command", "event": ["copy_install"] },
   "guards": {
     "secret-scan": "block",
     "pinned-actions": "block",
