@@ -1,6 +1,11 @@
 {
   "mode": "block",
-  "finished": { "what": "Copied the install command", "event": ["copy_install"] },
+  "finished": {
+    "what": "Copied the install command",
+    "event": [
+      "copy_install"
+    ]
+  },
   "guards": {
     "secret-scan": "block",
     "pinned-actions": "block",
@@ -60,7 +65,7 @@
     "agent-surface": "report",
     "crawl-trap": "report",
     "conflict-markers": "report",
-    "mcp-server": "report",
+    "mcp-server": "block",
     "os-command-path": "report",
     "js-regex-backtracking": "report",
     "docker-hardening": "report",
